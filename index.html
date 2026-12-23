@@ -75,16 +75,42 @@
         </button>
       </div>
     </div>
+  </header>
 
-    <!-- Navigation par onglets : Suivi / Paramètres -->
-    <nav class="max-w-5xl mx-auto px-4 sm:px-6 flex items-center gap-6 border-t border-slate-100" aria-label="Navigation principale">
-      <button id="nav-tab-suivi" onclick="switchPage('suivi')" class="py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 transition">
-        Suivi
+  <!-- Contenu principal dynamique -->
+  <main id="app-root" class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-7 pb-24">
+    <!-- Rendu injecté par JavaScript -->
+  </main>
+
+  <!-- Pied de page discret -->
+  <footer class="border-t border-slate-200/70 bg-white py-4 pb-20 mt-auto">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span>Sauvegarde locale automatique active</span>
+      </div>
+      <span id="last-saved-label">Données enregistrées dans ce navigateur</span>
+    </div>
+  </footer>
+
+  <!-- Barre de navigation fixée en bas et centrée : Suivi / Paramètres -->
+  <nav class="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200/80 shadow-[0_-2px_10px_rgba(15,23,42,0.06)]" aria-label="Navigation principale">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex justify-center items-center gap-12">
+      <button id="nav-tab-suivi" onclick="switchPage('suivi')" class="flex flex-col items-center justify-center gap-0.5 py-2 px-4 text-sm font-semibold border-t-2 border-indigo-600 text-indigo-600 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+        </svg>
+        <span class="text-xs">Suivi</span>
       </button>
-      <button id="nav-tab-parametres" onclick="switchPage('parametres')" class="py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
-        Paramètres
+      <button id="nav-tab-parametres" onclick="switchPage('parametres')" class="flex flex-col items-center justify-center gap-0.5 py-2 px-4 text-sm font-medium border-t-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-xs">Paramètres</span>
       </button>
-    </nav>
+    </div>
+  </nav>
   </header>
 
   <!-- Contenu principal dynamique -->
@@ -418,9 +444,7 @@
 
     function switchPage(page) {
       currentPage = page;
-      if (page === 'suivi') {
-        activeProjectId = null;
-      }
+      activeProjectId = null;
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -477,88 +501,206 @@
       }
     }
 
+    function getCategoryInfo(catKey) {
+      if (catKey && CATEGORIES[catKey]) return CATEGORIES[catKey];
+      const fallback = Object.values(CATEGORIES)[0];
+      return fallback || { label: 'Autre', emoji: '📁', badge: 'bg-slate-100 text-slate-700 border-slate-200/70' };
+    }
+
     /*************************************************************************
-     * 5b. VUE PARAMÈTRES (Catégories + Sauvegarde & Import/Export JSON)
+     * 5. VUE TABLEAU DE BORD (SUIVI) & VUE DÉTAIL DE PROJET
      *************************************************************************/
-    function renderSettingsView() {
-      const catEntries = Object.entries(CATEGORIES);
+    function renderDashboardView() {
+      const projects = Array.isArray(state.projects) ? state.projects : [];
+      const activeCount = projects.filter(p => !p.archived).length;
+      const archivedCount = projects.filter(p => p.archived).length;
+      const allCount = projects.length;
+
+      const filtered = projects.filter(p => {
+        if (currentFilter === 'active') return !p.archived;
+        if (currentFilter === 'archived') return Boolean(p.archived);
+        return true;
+      });
+
+      // Tâches à venir prochainement (projets actifs, tâches non cochées avec date)
+      const upcomingTasks = [];
+      projects.filter(p => !p.archived).forEach(p => {
+        (p.blocks || []).forEach(b => {
+          if (b.type === 'task' && !b.done && b.dueDate) {
+            upcomingTasks.push({ projectId: p.id, projectTitle: p.title, block: b });
+          }
+        });
+      });
+      upcomingTasks.sort((a, b) => a.block.dueDate.localeCompare(b.block.dueDate));
+
       return `
-        <div class="max-w-2xl mx-auto space-y-5 animate-fade-in">
-          <div>
-            <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Paramètres</h2>
-            <p class="text-sm text-slate-500 mt-1">Gérez vos catégories et sauvegardez vos données de suivi.</p>
+        <div class="space-y-5 animate-fade-in">
+          ${upcomingTasks.length > 0 ? `
+            <section class="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+              <button onclick="toggleUpcoming()" class="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-50/70 transition">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-base">⏰</span>
+                  <h2 class="text-sm font-bold text-slate-900">À faire prochainement</h2>
+                  <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/70">${upcomingTasks.length}</span>
+                </div>
+                <svg class="w-4 h-4 text-slate-400 transition-transform ${upcomingExpanded ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              ${upcomingExpanded ? `
+                <div class="divide-y divide-slate-100 border-t border-slate-100">
+                  ${upcomingTasks.slice(0, 5).map(({ projectId, projectTitle, block }) => `
+                    <div class="px-4 sm:px-5 py-3 flex items-center justify-between gap-3">
+                      <div class="flex items-center gap-3 min-w-0">
+                        <button onclick="quickToggleTask('${projectId}', '${block.id}')" class="w-5 h-5 rounded-md border-2 border-slate-300 hover:border-indigo-500 bg-white shrink-0 transition" title="Marquer comme faite"></button>
+                        <div class="min-w-0">
+                          <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(block.title)}</p>
+                          <button onclick="openProject('${projectId}')" class="text-xs text-slate-500 hover:text-indigo-600 truncate">${escapeHtml(projectTitle)}</button>
+                        </div>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0 ${getDueBadgeClass(block.dueDate)}">${formatDateFR(block.dueDate)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </section>
+          ` : ''}
+
+          <!-- Filtres -->
+          <div class="inline-flex items-center p-1 bg-slate-200/60 rounded-xl gap-1">
+            <button onclick="setFilter('active')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${currentFilter === 'active' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+              En cours (${activeCount})
+            </button>
+            <button onclick="setFilter('archived')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${currentFilter === 'archived' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+              Terminés / Archivés (${archivedCount})
+            </button>
+            <button onclick="setFilter('all')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${currentFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+              Tous (${allCount})
+            </button>
+          </div>
+
+          <!-- Grille des projets -->
+          ${filtered.length === 0 ? `
+            <div class="bg-white border border-slate-200/80 rounded-2xl p-8 text-center">
+              <div class="text-3xl mb-2">📂</div>
+              <h3 class="text-base font-bold text-slate-900">Aucun projet ici</h3>
+              <p class="text-sm text-slate-500 mt-1 mb-4">Créez un nouveau projet ou changez de filtre.</p>
+              <button onclick="openProjectModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">
+                + Nouveau projet
+              </button>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${filtered.map(p => {
+                const cat = getCategoryInfo(p.category);
+                const statusClass = PROJECT_STATUSES[p.status] || 'bg-slate-100 text-slate-700';
+                const { total, done, percent } = calcProjectProgress(p);
+                const blockCount = (p.blocks || []).length;
+                return `
+                  <article onclick="openProject('${p.id}')" class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md hover:border-indigo-200 cursor-pointer transition">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cat.badge || 'bg-slate-100 text-slate-700 border-slate-200/70'}">
+                        <span>${escapeHtml(cat.emoji || '📁')}</span>
+                        <span>${escapeHtml(cat.label)}</span>
+                      </span>
+                      <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusClass}">${escapeHtml(p.status || 'En cours')}</span>
+                    </div>
+
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">${escapeHtml(p.title)}</h3>
+
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-4">
+                      ${p.dueDate ? `<span class="px-2 py-0.5 rounded-md font-medium ${getDueBadgeClass(p.dueDate)}">📅 ${formatDateFR(p.dueDate)}</span>` : ''}
+                      <span class="font-medium">🧩 ${blockCount} bloc${blockCount > 1 ? 's' : ''}</span>
+                    </div>
+
+                    <div>
+                      <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1.5">
+                        <span>Progression</span>
+                        <span class="text-slate-700 font-semibold">${done}/${total} (${percent}%)</span>
+                      </div>
+                      <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-gradient-to-r from-indigo-600 to-emerald-500 rounded-full transition-all duration-300" style="width: ${percent}%"></div>
+                      </div>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderProjectDetailView(p) {
+      const cat = getCategoryInfo(p.category);
+      const statusClass = PROJECT_STATUSES[p.status] || 'bg-slate-100 text-slate-700';
+      const { total, done, percent } = calcProjectProgress(p);
+      const blocks = Array.isArray(p.blocks) ? p.blocks : [];
+
+      return `
+        <div class="space-y-5 animate-fade-in">
+          <div class="flex items-center justify-between gap-2">
+            <button onclick="navigateHome()" class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-indigo-600 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              Retour au suivi
+            </button>
+            <div class="flex items-center gap-1.5">
+              <button onclick="openProjectModal('${p.id}')" class="p-2 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition" title="Modifier le projet">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+              </button>
+              <button onclick="toggleArchiveProject('${p.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+                ${p.archived ? 'Restaurer' : 'Archiver'}
+              </button>
+              <button onclick="confirmDeleteProject('${p.id}')" class="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition" title="Supprimer le projet">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
           </div>
 
           <section class="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-sm">
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <h3 class="text-base font-bold text-slate-900">Catégories</h3>
-              <span class="text-xs font-medium text-slate-400">${catEntries.length} catégorie${catEntries.length > 1 ? 's' : ''}</span>
+            <div class="flex flex-wrap items-center gap-2 mb-2.5">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cat.badge || 'bg-slate-100 text-slate-700 border-slate-200/70'}">
+                <span>${escapeHtml(cat.emoji || '📁')}</span>
+                <span>${escapeHtml(cat.label)}</span>
+              </span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusClass}">${escapeHtml(p.status || 'En cours')}</span>
+              ${p.dueDate ? `<span class="px-2 py-0.5 rounded-md text-xs font-semibold ${getDueBadgeClass(p.dueDate)}">📅 ${formatDateFR(p.dueDate)}</span>` : ''}
             </div>
-            <p class="text-sm text-slate-600 mb-4">
-              Ajoutez, modifiez ou supprimez les catégories utilisées pour classer vos projets.
-            </p>
-
-            <div class="space-y-2 mb-5">
-              ${catEntries.length === 0 ? `<p class="text-xs text-slate-400 italic py-2">Aucune catégorie enregistrée.</p>` : catEntries.map(([key, cat]) => `
-                <div class="flex items-center justify-between gap-3 p-2.5 sm:p-3 rounded-xl border border-slate-200/70 bg-slate-50/60">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${cat.badge || 'bg-slate-100 text-slate-700 border-slate-200/70'}">
-                      <span>${escapeHtml(cat.emoji || '📁')}</span>
-                      <span class="truncate">${escapeHtml(cat.label)}</span>
-                    </span>
-                  </div>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <button onclick="openCategoryModal('${escapeHtml(key)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition" title="Modifier cette catégorie">
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                      </svg>
-                    </button>
-                    <button onclick="confirmDeleteCategory('${escapeHtml(key)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Supprimer cette catégorie">
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-
-            <form onsubmit="addCategoryForm(event)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-3 border-t border-slate-100">
-              <div class="flex items-center gap-2 flex-1">
-                <input type="text" name="emoji" maxlength="4" placeholder="🏷️" class="w-14 px-2 py-2 text-center text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition shrink-0" />
-                <input type="text" name="label" required placeholder="Nouvelle catégorie..." class="flex-1 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" />
+            <h2 class="text-2xl font-bold text-slate-900 tracking-tight mb-4">${escapeHtml(p.title)}</h2>
+            <div>
+              <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1.5">
+                <span>Progression globale</span>
+                <span class="text-slate-700 font-semibold">${done}/${total} (${percent}%)</span>
               </div>
-              <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition shrink-0">Ajouter</button>
-            </form>
-          </section>
-
-          <section class="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-sm">
-            <h3 class="text-base font-bold text-slate-900 mb-1.5">Sauvegarde & Restauration (JSON)</h3>
-            <p class="text-sm text-slate-600 mb-5">
-              Exportez l'ensemble de vos projets en fichier JSON pour conserver une copie de sécurité ou les transférer vers un autre appareil.
-            </p>
-
-            <div class="space-y-3">
-              <button onclick="exportJSON()" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-sm active:scale-[0.99]">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                <span>Exporter le fichier JSON</span>
-              </button>
-
-              <button onclick="triggerImportJSON()" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 transition active:scale-[0.99]">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-                <span>Importer un fichier JSON</span>
-              </button>
+              <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-indigo-600 to-emerald-500 rounded-full transition-all duration-300" style="width: ${percent}%"></div>
+              </div>
             </div>
-
-            <p class="text-xs text-slate-400 text-center mt-4">Total actuel : ${state.projects.length} projet${state.projects.length > 1 ? 's' : ''}</p>
           </section>
 
-          <section class="bg-slate-100/70 border border-slate-200/70 rounded-2xl px-4 py-3.5 flex items-center gap-3">
-            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
-            <p class="text-xs sm:text-sm text-slate-600">
-              La sauvegarde automatique locale est active : toutes vos modifications sont enregistrées instantanément dans ce navigateur.
-            </p>
-          </section>
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wide">Blocs (${blocks.length})</h3>
+            <button onclick="openAddBlockChooser()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition">
+              + Ajouter un bloc
+            </button>
+          </div>
+
+          <div class="space-y-4">
+            ${blocks.length === 0 ? `
+              <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center">
+                <p class="text-sm text-slate-500 mb-3">Aucun bloc dans ce projet pour le moment.</p>
+                <button onclick="openAddBlockChooser()" class="px-4 py-2 rounded-xl text-sm font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition">
+                  Ajouter une tâche, liste, contact ou note
+                </button>
+              </div>
+            ` : blocks.map(b => renderBlockCard(p.id, b)).join('')}
+          </div>
         </div>
       `;
     }
@@ -861,7 +1003,9 @@
           blocks: []
         };
         state.projects.unshift(newProj);
-        activeProjectId = newProj.id;
+        currentPage = 'suivi';
+        currentFilter = 'active';
+        activeProjectId = null;
         showToast('Projet créé !');
       }
       saveState();

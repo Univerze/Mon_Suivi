@@ -67,14 +67,6 @@
 
       <!-- Actions de sauvegarde JSON -->
       <div class="flex items-center gap-1.5 sm:gap-2">
-        <button onclick="openBackupModal()" title="Sauvegarde & Import/Export JSON" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 active:scale-[0.98] transition">
-          <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <span class="hidden sm:inline">Sauvegarde JSON</span>
-          <span class="sm:hidden">JSON</span>
-        </button>
-
         <button id="header-new-project-btn" onclick="openProjectModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm active:scale-[0.98] transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
@@ -83,6 +75,16 @@
         </button>
       </div>
     </div>
+
+    <!-- Navigation par onglets : Suivi / Paramètres -->
+    <nav class="max-w-5xl mx-auto px-4 sm:px-6 flex items-center gap-6 border-t border-slate-100" aria-label="Navigation principale">
+      <button id="nav-tab-suivi" onclick="switchPage('suivi')" class="py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 transition">
+        Suivi
+      </button>
+      <button id="nav-tab-parametres" onclick="switchPage('parametres')" class="py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+        Paramètres
+      </button>
+    </nav>
   </header>
 
   <!-- Contenu principal dynamique -->
@@ -157,12 +159,23 @@
      *************************************************************************/
     const STORAGE_KEY = 'mes_projets_app_v1';
 
-    const CATEGORIES = {
+    const DEFAULT_CATEGORIES = {
       evenement: { label: 'Événement', emoji: '🎉', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200/70' },
       maison:    { label: 'Maison',    emoji: '🏡', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200/70' },
       perso:     { label: 'Perso',     emoji: '⭐', badge: 'bg-amber-50 text-amber-700 border-amber-200/70' },
       autre:     { label: 'Autre',     emoji: '📁', badge: 'bg-slate-100 text-slate-700 border-slate-200/70' },
     };
+
+    const CATEGORY_BADGE_STYLES = [
+      'bg-indigo-50 text-indigo-700 border-indigo-200/70',
+      'bg-emerald-50 text-emerald-700 border-emerald-200/70',
+      'bg-amber-50 text-amber-700 border-amber-200/70',
+      'bg-sky-50 text-sky-700 border-sky-200/70',
+      'bg-rose-50 text-rose-700 border-rose-200/70',
+      'bg-slate-100 text-slate-700 border-slate-200/70',
+    ];
+
+    let CATEGORIES = { ...DEFAULT_CATEGORIES };
 
     const PROJECT_STATUSES = {
       'À faire':    'bg-slate-100 text-slate-700',
@@ -186,6 +199,7 @@
       return {
         version: 1,
         updatedAt: new Date().toISOString(),
+        categories: { ...DEFAULT_CATEGORIES },
         projects: [
           {
             id: 'proj_repas_28',
@@ -265,6 +279,7 @@
     }
 
     let state = loadState();
+    let currentPage = 'suivi'; // 'suivi' | 'parametres'
     let currentFilter = 'active'; // 'active' | 'archived' | 'all'
     let activeProjectId = null;
     let upcomingExpanded = true;
@@ -274,20 +289,28 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) {
           const seed = getSeedData();
+          CATEGORIES = { ...seed.categories };
           localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
           return seed;
         }
         const parsed = JSON.parse(raw);
         if (!parsed || !Array.isArray(parsed.projects)) throw new Error('Format invalide');
+        if (!parsed.categories || typeof parsed.categories !== 'object' || Object.keys(parsed.categories).length === 0) {
+          parsed.categories = { ...DEFAULT_CATEGORIES };
+        }
+        CATEGORIES = parsed.categories;
         return parsed;
       } catch (e) {
         console.warn('Erreur de lecture localStorage, réinitialisation avec exemples.', e);
-        return getSeedData();
+        const seed = getSeedData();
+        CATEGORIES = { ...seed.categories };
+        return seed;
       }
     }
 
     function saveState(silent = false) {
       try {
+        state.categories = CATEGORIES;
         state.updatedAt = new Date().toISOString();
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         const label = document.getElementById('last-saved-label');
@@ -387,12 +410,23 @@
      * 4. NAVIGATION & RENDU PRINCIPAL
      *************************************************************************/
     function navigateHome() {
+      currentPage = 'suivi';
       activeProjectId = null;
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    function switchPage(page) {
+      currentPage = page;
+      if (page === 'suivi') {
+        activeProjectId = null;
+      }
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     function openProject(projectId) {
+      currentPage = 'suivi';
       activeProjectId = projectId;
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -411,7 +445,29 @@
     function render() {
       const root = document.getElementById('app-root');
       const headerNewBtn = document.getElementById('header-new-project-btn');
-      if (activeProjectId && getActiveProject()) {
+      const tabSuivi = document.getElementById('nav-tab-suivi');
+      const tabParametres = document.getElementById('nav-tab-parametres');
+
+      if (tabSuivi && tabParametres) {
+        const activeClasses = ['border-indigo-600', 'text-indigo-600', 'font-semibold'];
+        const inactiveClasses = ['border-transparent', 'text-slate-500', 'hover:text-slate-800', 'font-medium'];
+        if (currentPage === 'parametres') {
+          tabParametres.classList.add(...activeClasses);
+          tabParametres.classList.remove(...inactiveClasses);
+          tabSuivi.classList.add(...inactiveClasses);
+          tabSuivi.classList.remove(...activeClasses);
+        } else {
+          tabSuivi.classList.add(...activeClasses);
+          tabSuivi.classList.remove(...inactiveClasses);
+          tabParametres.classList.add(...inactiveClasses);
+          tabParametres.classList.remove(...activeClasses);
+        }
+      }
+
+      if (currentPage === 'parametres') {
+        headerNewBtn.classList.add('hidden');
+        root.innerHTML = renderSettingsView();
+      } else if (activeProjectId && getActiveProject()) {
         headerNewBtn.classList.add('hidden');
         root.innerHTML = renderProjectDetailView(getActiveProject());
       } else {
@@ -422,237 +478,87 @@
     }
 
     /*************************************************************************
-     * 5. VUE TABLEAU DE BORD (ACCUEIL)
+     * 5b. VUE PARAMÈTRES (Catégories + Sauvegarde & Import/Export JSON)
      *************************************************************************/
-    function renderDashboardView() {
-      const activeCount = state.projects.filter(p => !p.archived && p.status !== 'Terminé').length;
-      const archivedCount = state.projects.filter(p => p.archived || p.status === 'Terminé').length;
-      const allCount = state.projects.length;
+    function renderSettingsView() {
+      const catEntries = Object.entries(CATEGORIES);
+      return `
+        <div class="max-w-2xl mx-auto space-y-5 animate-fade-in">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Paramètres</h2>
+            <p class="text-sm text-slate-500 mt-1">Gérez vos catégories et sauvegardez vos données de suivi.</p>
+          </div>
 
-      const filtered = state.projects.filter(p => {
-        if (currentFilter === 'active') return !p.archived && p.status !== 'Terminé';
-        if (currentFilter === 'archived') return p.archived || p.status === 'Terminé';
-        return true;
-      });
-
-      // Tâches simples non cochées avec échéance proche (projets actifs)
-      const upcomingTasks = [];
-      state.projects.forEach(p => {
-        if (p.archived || p.status === 'Terminé') return;
-        (p.blocks || []).forEach(b => {
-          if (b.type === 'task' && !b.done && b.dueDate) {
-            upcomingTasks.push({
-              projectId: p.id,
-              projectTitle: p.title,
-              blockId: b.id,
-              title: b.title,
-              dueDate: b.dueDate,
-              diff: daysUntil(b.dueDate)
-            });
-          }
-        });
-      });
-      upcomingTasks.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-
-      const upcomingHtml = upcomingTasks.length > 0 ? `
-        <section class="mb-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
-          <button onclick="toggleUpcoming()" class="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-50/70 transition">
-            <div class="flex items-center gap-2.5">
-              <span class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-sm font-bold">⏰</span>
-              <span class="font-semibold text-slate-900 text-sm sm:text-base">À faire prochainement</span>
-              <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">${upcomingTasks.length}</span>
+          <section class="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-sm">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <h3 class="text-base font-bold text-slate-900">Catégories</h3>
+              <span class="text-xs font-medium text-slate-400">${catEntries.length} catégorie${catEntries.length > 1 ? 's' : ''}</span>
             </div>
-            <svg class="w-5 h-5 text-slate-400 transition-transform ${upcomingExpanded ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-            </svg>
-          </button>
-          ${upcomingExpanded ? `
-            <div class="divide-y divide-slate-100 border-t border-slate-100">
-              ${upcomingTasks.map(t => `
-                <div class="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/60 transition">
-                  <div class="flex items-center gap-3 min-w-0">
-                    <button onclick="quickToggleTask('${t.projectId}', '${t.blockId}')" class="w-5 h-5 rounded-md border-2 border-slate-300 hover:border-indigo-500 flex items-center justify-center shrink-0 transition" title="Marquer comme fait"></button>
-                    <button onclick="openProject('${t.projectId}')" class="text-left min-w-0">
-                      <p class="text-sm font-medium text-slate-800 truncate">${escapeHtml(t.title)}</p>
-                      <p class="text-xs text-slate-500 truncate">${escapeHtml(t.projectTitle)}</p>
+            <p class="text-sm text-slate-600 mb-4">
+              Ajoutez, modifiez ou supprimez les catégories utilisées pour classer vos projets.
+            </p>
+
+            <div class="space-y-2 mb-5">
+              ${catEntries.length === 0 ? `<p class="text-xs text-slate-400 italic py-2">Aucune catégorie enregistrée.</p>` : catEntries.map(([key, cat]) => `
+                <div class="flex items-center justify-between gap-3 p-2.5 sm:p-3 rounded-xl border border-slate-200/70 bg-slate-50/60">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${cat.badge || 'bg-slate-100 text-slate-700 border-slate-200/70'}">
+                      <span>${escapeHtml(cat.emoji || '📁')}</span>
+                      <span class="truncate">${escapeHtml(cat.label)}</span>
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="openCategoryModal('${escapeHtml(key)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition" title="Modifier cette catégorie">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                      </svg>
+                    </button>
+                    <button onclick="confirmDeleteCategory('${escapeHtml(key)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Supprimer cette catégorie">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
                     </button>
                   </div>
-                  <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${getDueBadgeClass(t.dueDate)}">
-                    ${t.diff < 0 ? 'En retard · ' : ''}${formatDateFR(t.dueDate)}
-                  </span>
                 </div>
               `).join('')}
             </div>
-          ` : ''}
-        </section>
-      ` : '';
 
-      const tabsHtml = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <div class="inline-flex bg-slate-200/70 p-1 rounded-xl self-start overflow-x-auto no-scrollbar max-w-full">
-            <button onclick="setFilter('active')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition ${currentFilter === 'active' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
-              En cours <span class="ml-1 text-[11px] opacity-70">(${activeCount})</span>
-            </button>
-            <button onclick="setFilter('archived')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition ${currentFilter === 'archived' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
-              Terminés / Archivés <span class="ml-1 text-[11px] opacity-70">(${archivedCount})</span>
-            </button>
-            <button onclick="setFilter('all')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition ${currentFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
-              Tous <span class="ml-1 text-[11px] opacity-70">(${allCount})</span>
-            </button>
-          </div>
-        </div>
-      `;
-
-      const cardsHtml = filtered.length === 0 ? `
-        <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-10 text-center">
-          <div class="text-4xl mb-3">📂</div>
-          <h3 class="text-base font-semibold text-slate-800 mb-1">Aucun projet ici</h3>
-          <p class="text-sm text-slate-500 mb-5">Créez une nouvelle fiche projet ou événement pour organiser vos tâches, listes et contacts.</p>
-          <button onclick="openProjectModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-sm">
-            <span>+ Nouveau projet</span>
-          </button>
-        </div>
-      ` : `
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-fade-in">
-          ${filtered.map(p => {
-            const cat = CATEGORIES[p.category] || CATEGORIES.autre;
-            const prog = calcProjectProgress(p);
-            const statusClass = PROJECT_STATUSES[p.status] || 'bg-slate-100 text-slate-700';
-            const blockCount = (p.blocks || []).length;
-            return `
-              <article onclick="openProject('${p.id}')" class="group cursor-pointer bg-white border border-slate-200/80 hover:border-indigo-300 rounded-2xl p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-4 active:scale-[0.99]">
-                <div>
-                  <div class="flex items-start justify-between gap-2 mb-3">
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${cat.badge}">
-                      <span>${cat.emoji}</span>
-                      <span>${cat.label}</span>
-                    </span>
-                    <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${statusClass}">
-                      ${escapeHtml(p.archived ? 'Archivé' : p.status)}
-                    </span>
-                  </div>
-
-                  <h3 class="text-lg font-bold text-slate-900 group-hover:text-indigo-700 transition leading-snug mb-2">
-                    ${escapeHtml(p.title)}
-                  </h3>
-
-                  <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    ${p.dueDate ? `
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium ${getDueBadgeClass(p.dueDate)}">
-                        📅 ${formatDateFR(p.dueDate)}
-                      </span>
-                    ` : ''}
-                    <span class="inline-flex items-center gap-1 text-slate-500">
-                      🧩 ${blockCount} bloc${blockCount > 1 ? 's' : ''}
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <div class="flex items-center justify-between text-xs font-medium text-slate-600 mb-1.5">
-                    <span>Progression</span>
-                    <span class="font-semibold text-slate-800">${prog.total > 0 ? `${prog.done}/${prog.total} (${prog.percent}%)` : 'Aucune tâche'}</span>
-                  </div>
-                  <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div class="h-full rounded-full transition-all duration-300 ${prog.percent === 100 && prog.total > 0 ? 'bg-emerald-500' : 'bg-indigo-600'}" style="width: ${prog.percent}%"></div>
-                  </div>
-                </div>
-              </article>
-            `;
-          }).join('')}
-        </div>
-      `;
-
-      return `${upcomingHtml}${tabsHtml}${cardsHtml}`;
-    }
-
-    /*************************************************************************
-     * 6. VUE DÉTAILLÉE D'UN PROJET (Fiches modulaires)
-     *************************************************************************/
-    function renderProjectDetailView(p) {
-      const cat = CATEGORIES[p.category] || CATEGORIES.autre;
-      const statusClass = PROJECT_STATUSES[p.status] || 'bg-slate-100 text-slate-700';
-      const prog = calcProjectProgress(p);
-      const blocks = p.blocks || [];
-
-      return `
-        <div class="animate-fade-in">
-          <!-- Barre supérieure : Retour + Actions projet -->
-          <div class="flex items-center justify-between gap-2 mb-4">
-            <button onclick="navigateHome()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 bg-white border border-slate-200/80 hover:bg-slate-50 shadow-sm transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-              </svg>
-              <span>Retour</span>
-            </button>
-
-            <div class="flex items-center gap-1.5">
-              <button onclick="openProjectModal('${p.id}')" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200/80 hover:bg-slate-50 shadow-sm transition">
-                Modifier
-              </button>
-              <button onclick="toggleArchiveProject('${p.id}')" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200/80 hover:bg-slate-50 shadow-sm transition" title="${p.archived ? 'Restaurer' : 'Archiver'}">
-                ${p.archived ? 'Restaurer' : 'Archiver'}
-              </button>
-              <button onclick="confirmDeleteProject('${p.id}')" class="p-2 rounded-xl text-rose-600 bg-white border border-slate-200/80 hover:bg-rose-50 hover:border-rose-200 shadow-sm transition" title="Supprimer le projet">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <!-- En-tête de la fiche projet -->
-          <section class="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-sm mb-6">
-            <div class="flex flex-wrap items-center gap-2 mb-3">
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${cat.badge}">
-                <span>${cat.emoji}</span>
-                <span>${cat.label}</span>
-              </span>
-              <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${statusClass}">
-                ${escapeHtml(p.archived ? 'Archivé' : p.status)}
-              </span>
-              ${p.dueDate ? `
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold ${getDueBadgeClass(p.dueDate)}">
-                  📅 Échéance : ${formatDateFR(p.dueDate)}
-                </span>
-              ` : ''}
-            </div>
-
-            <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight mb-4">${escapeHtml(p.title)}</h2>
-
-            <div>
-              <div class="flex items-center justify-between text-xs sm:text-sm font-medium text-slate-600 mb-1.5">
-                <span>Progression globale</span>
-                <span class="font-bold text-slate-900">${prog.total > 0 ? `${prog.done} / ${prog.total} terminé${prog.done > 1 ? 's' : ''} (${prog.percent}%)` : 'Aucune tâche à cocher'}</span>
+            <form onsubmit="addCategoryForm(event)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-3 border-t border-slate-100">
+              <div class="flex items-center gap-2 flex-1">
+                <input type="text" name="emoji" maxlength="4" placeholder="🏷️" class="w-14 px-2 py-2 text-center text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition shrink-0" />
+                <input type="text" name="label" required placeholder="Nouvelle catégorie..." class="flex-1 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" />
               </div>
-              <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                <div class="h-full rounded-full transition-all duration-300 ${prog.percent === 100 && prog.total > 0 ? 'bg-emerald-500' : 'bg-indigo-600'}" style="width: ${prog.percent}%"></div>
-              </div>
-            </div>
+              <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition shrink-0">Ajouter</button>
+            </form>
           </section>
 
-          <!-- Titre section blocs + Bouton Ajouter un bloc -->
-          <div class="flex items-center justify-between gap-3 mb-4">
-            <h3 class="text-base sm:text-lg font-bold text-slate-800">Blocs du projet <span class="text-sm font-medium text-slate-400">(${blocks.length})</span></h3>
-            <button onclick="openAddBlockChooser()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm active:scale-[0.98] transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-              </svg>
-              <span>Ajouter un bloc</span>
-            </button>
-          </div>
+          <section class="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-sm">
+            <h3 class="text-base font-bold text-slate-900 mb-1.5">Sauvegarde & Restauration (JSON)</h3>
+            <p class="text-sm text-slate-600 mb-5">
+              Exportez l'ensemble de vos projets en fichier JSON pour conserver une copie de sécurité ou les transférer vers un autre appareil.
+            </p>
 
-          <!-- Liste des blocs modulaires -->
-          ${blocks.length === 0 ? `
-            <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center">
-              <p class="text-sm text-slate-500 mb-4">Ce projet est vide pour l'instant. Ajoutez une tâche, une liste de courses, un contact ou une note.</p>
-              <button onclick="openAddBlockChooser()" class="px-4 py-2 rounded-xl text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">+ Ajouter mon premier bloc</button>
+            <div class="space-y-3">
+              <button onclick="exportJSON()" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-sm active:scale-[0.99]">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span>Exporter le fichier JSON</span>
+              </button>
+
+              <button onclick="triggerImportJSON()" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 transition active:scale-[0.99]">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                <span>Importer un fichier JSON</span>
+              </button>
             </div>
-          ` : `
-            <div class="space-y-4">
-              ${blocks.map(b => renderBlockCard(p.id, b)).join('')}
-            </div>
-          `}
+
+            <p class="text-xs text-slate-400 text-center mt-4">Total actuel : ${state.projects.length} projet${state.projects.length > 1 ? 's' : ''}</p>
+          </section>
+
+          <section class="bg-slate-100/70 border border-slate-200/70 rounded-2xl px-4 py-3.5 flex items-center gap-3">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+            <p class="text-xs sm:text-sm text-slate-600">
+              La sauvegarde automatique locale est active : toutes vos modifications sont enregistrées instantanément dans ce navigateur.
+            </p>
+          </section>
         </div>
       `;
     }
@@ -1194,6 +1100,116 @@
     }
 
     /*************************************************************************
+     * 8b. GESTION DES CATÉGORIES (Ajout, Modification, Suppression)
+     *************************************************************************/
+    function addCategoryForm(event) {
+      event.preventDefault();
+      const fd = new FormData(event.target);
+      const label = (fd.get('label') || '').toString().trim();
+      const emoji = (fd.get('emoji') || '').toString().trim() || '📁';
+      if (!label) return;
+
+      const baseKey = label
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '') || 'cat';
+      let key = baseKey;
+      let counter = 2;
+      while (CATEGORIES[key]) {
+        key = `${baseKey}_${counter++}`;
+      }
+
+      const badge = CATEGORY_BADGE_STYLES[Object.keys(CATEGORIES).length % CATEGORY_BADGE_STYLES.length];
+      CATEGORIES[key] = { label, emoji, badge };
+      state.categories = CATEGORIES;
+      saveState();
+      render();
+      showToast('Catégorie ajoutée !');
+    }
+
+    function openCategoryModal(catKey) {
+      const cat = CATEGORIES[catKey];
+      if (!cat) return;
+      openModal(`
+        <div class="p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold text-slate-900">Modifier la catégorie</h3>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <form onsubmit="saveCategoryEdit(event, '${escapeHtml(catKey)}')" class="space-y-4">
+            <div class="flex items-center gap-3">
+              <div class="w-20">
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">Icône</label>
+                <input type="text" name="emoji" maxlength="4" value="${escapeHtml(cat.emoji || '📁')}" class="w-full px-2 py-2.5 text-center text-base bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+              </div>
+              <div class="flex-1">
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">Nom de la catégorie *</label>
+                <input type="text" name="label" required value="${escapeHtml(cat.label)}" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+              </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Annuler</button>
+              <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-sm">Enregistrer</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function saveCategoryEdit(event, catKey) {
+      event.preventDefault();
+      const cat = CATEGORIES[catKey];
+      if (!cat) return;
+      const fd = new FormData(event.target);
+      const label = (fd.get('label') || '').toString().trim();
+      const emoji = (fd.get('emoji') || '').toString().trim() || '📁';
+      if (!label) return;
+      cat.label = label;
+      cat.emoji = emoji;
+      state.categories = CATEGORIES;
+      saveState();
+      closeModal();
+      render();
+      showToast('Catégorie mise à jour');
+    }
+
+    function confirmDeleteCategory(catKey) {
+      const cat = CATEGORIES[catKey];
+      if (!cat) return;
+      if (Object.keys(CATEGORIES).length <= 1) {
+        showToast('Conservez au moins une catégorie', 'error');
+        return;
+      }
+      openModal(`
+        <div class="p-6 text-center">
+          <h3 class="text-lg font-bold text-slate-900 mb-1">Supprimer cette catégorie ?</h3>
+          <p class="text-sm text-slate-500 mb-5">La catégorie <strong>"${escapeHtml(cat.emoji)} ${escapeHtml(cat.label)}"</strong> sera retirée de la liste.</p>
+          <div class="flex items-center justify-center gap-2">
+            <button onclick="closeModal()" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Annuler</button>
+            <button onclick="executeDeleteCategory('${escapeHtml(catKey)}')" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 transition">Supprimer</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function executeDeleteCategory(catKey) {
+      delete CATEGORIES[catKey];
+      const fallbackKey = Object.keys(CATEGORIES)[0];
+      state.projects.forEach(p => {
+        if (p.category === catKey) {
+          p.category = fallbackKey;
+        }
+      });
+      state.categories = CATEGORIES;
+      saveState();
+      closeModal();
+      render();
+      showToast('Catégorie supprimée', 'info');
+    }
+
+    /*************************************************************************
      * 9. SAUVEGARDE, EXPORT & IMPORT JSON
      *************************************************************************/
     function openBackupModal() {
@@ -1253,6 +1269,10 @@
           if (!parsed || !Array.isArray(parsed.projects)) {
             throw new Error('Structure JSON non reconnue');
           }
+          if (!parsed.categories || typeof parsed.categories !== 'object' || Object.keys(parsed.categories).length === 0) {
+            parsed.categories = { ...DEFAULT_CATEGORIES };
+          }
+          CATEGORIES = parsed.categories;
           state = parsed;
           activeProjectId = null;
           saveState();
